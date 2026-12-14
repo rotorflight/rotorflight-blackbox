@@ -110,6 +110,9 @@ function BlackboxLogViewer() {
         videoURL = false,
         videoOffset = 0.0,
 
+        loadedLog = null, // the open log file and its bytes, for splitting
+        fileHandles = new WeakMap(), // File -> where a browser read it from
+
         videoExportInTime = false,
         videoExportOutTime = false,
 
@@ -779,6 +782,9 @@ function BlackboxLogViewer() {
                 return;
             }
 
+            loadedLog = {file: file, data: flightLogDataArray};
+            html.toggleClass("has-multiple-logs", flightLog.getLogCount() > 1);
+
             renderLogFileInfo(file);
             currentOffsetCache.log      = file.name; // store the name of the loaded log file
             currentOffsetCache.index    = null;      // and clear the index
@@ -991,6 +997,50 @@ function BlackboxLogViewer() {
         reader.readAsText(file);
     }
 
+    async function splitLog() {
+        const {file, data} = loadedLog;
+
+        try {
+            const target = await pickSplitFolder(file, fileHandles.get(file));
+            if (!target) {
+                return;
+            }
+
+            const parts = splitLogFile(file.name, data);
+            if (await writeSplitLogs(parts, target)) {
+                alert(`Saved ${parts.length} log files` + (target.name ? ` to ${target.name}` : ""));
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Unable to split the log:\n\n" + (error.message || error));
+        }
+    }
+
+    // A file input doesn't say where its files came from, so browsers that can
+    // report it use their own open dialog instead.
+    async function openFilesWithHandles(input) {
+        try {
+            const handles = await window.showOpenFilePicker({
+                multiple: true,
+                types: [{
+                    description: "Logs, videos, workspaces and configuration files",
+                    accept: {"application/octet-stream": input.accept.split(",")},
+                }],
+            });
+            const files = await Promise.all(handles.map(async function(handle) {
+                const file = await handle.getFile();
+                fileHandles.set(file, handle);
+                return file;
+            }));
+            loadFiles(files);
+        } catch (error) {
+            if (error.name !== "AbortError") {
+                console.error(error);
+                alert("Unable to open the file:\n\n" + (error.message || error));
+            }
+        }
+    }
+
     function exportCsv(file, options={}) {
         // Ask where to save before spending time generating the CSV.
         pickSaveFile({
@@ -1170,6 +1220,20 @@ function BlackboxLogViewer() {
 
             // Clear the files, in this way we can open a file with the same path/name again
             e.target.value = "";
+        });
+
+        if (!window.isNWjs() && typeof window.showOpenFilePicker === "function") {
+            $(".file-open").click(function(e) {
+                e.preventDefault();
+                openFilesWithHandles(this);
+            });
+        }
+
+        $(".btn-split-log").click(function(e) {
+            setGraphState(GRAPH_STATE_PAUSED);
+            $(this).tooltip("hide");
+            splitLog();
+            e.preventDefault();
         });
 
         // New View Controls
@@ -2499,6 +2563,10 @@ function BlackboxLogViewer() {
             const entry = item && item.webkitGetAsEntry();
             if (entry?.isFile) {
               var file = e.dataTransfer.files[0];
+              // Must be requested before this event handler returns
+              if (!window.isNWjs() && item.getAsFileSystemHandle) {
+                  fileHandles.set(file, item.getAsFileSystemHandle().catch(() => null));
+              }
               loadFiles([file]);
             }
             return false;

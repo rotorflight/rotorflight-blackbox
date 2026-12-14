@@ -167,6 +167,15 @@ html.has-log .rf-export-menu .btn-video-export {
     display: block;
 }
 
+/* Only shown for a file holding more than one flight log */
+.rf-nav-btn.btn-split-log {
+    display: none;
+}
+
+html.has-multiple-logs .rf-nav-btn.btn-split-log {
+    display: inline-flex;
+}
+
 @media (max-width: 900px) {
     .rf-nav-label {
         display: none;

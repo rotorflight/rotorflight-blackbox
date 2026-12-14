@@ -97,6 +97,7 @@ const APP_ASSET_SOURCES = [
     './js/vendor/GLTFLoader.js',
     './js/screenshot.js',
     './js/save_file.js',
+    './js/log_splitter.js',
     './js/context_menu.js',
     './js/default_workspaces.js',
 
