@@ -15,9 +15,11 @@
 function splitLogFile(filename, data) {
     const index = new FlightLogIndex(data);
     const count = index.getLogCount();
-    const extensionStart = filename.lastIndexOf(".");
-    const base = extensionStart > 0 ? filename.slice(0, extensionStart) : filename;
-    const extension = extensionStart > 0 ? filename.slice(extensionStart) : ".bbl";
+    // A shared log is named by its server, so keep the name from leaving the folder
+    const safeName = filename.replace(/[\\/]/g, "_");
+    const extensionStart = safeName.lastIndexOf(".");
+    const base = extensionStart > 0 ? safeName.slice(0, extensionStart) : safeName;
+    const extension = extensionStart > 0 ? safeName.slice(extensionStart) : ".bbl";
     const digits = Math.max(2, String(count).length);
     const parts = [];
 

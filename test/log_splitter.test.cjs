@@ -46,6 +46,14 @@ test('each log becomes a numbered file holding exactly its own bytes', () => {
     assert.deepEqual(Array.from(parts, (p) => Buffer.from(p.data).toString('latin1')), logs);
 });
 
+test('a source name holding path separators cannot leave the chosen folder', () => {
+    const {context} = setup();
+    const data = new Uint8Array(Buffer.from(MARKER + 'a' + MARKER + 'b'));
+    const parts = context.splitLogFile('..\\up/flights.bbl', data);
+
+    assert.deepEqual(Array.from(parts, (p) => p.name), ['.._up_flights_01.bbl', '.._up_flights_02.bbl']);
+});
+
 test('the folder dialog starts beside the source, and existing files need confirmation', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'rf-split-'));
     try {
