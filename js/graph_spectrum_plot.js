@@ -15,6 +15,7 @@ const SPECTRUM_TYPE = {
         FREQUENCY        : 0,
         FREQ_VS_THROTTLE : 1,
         PIDERROR_VS_SETPOINT : 2,
+        HEADSPEED        : 3,
       };
 
 const SPECTRUM_OVERDRAW_TYPE = {
@@ -125,6 +126,7 @@ GraphSpectrumPlot._drawGraph = function(canvasCtx) {
     switch(this._spectrumType) {
 
     case SPECTRUM_TYPE.FREQUENCY:
+    case SPECTRUM_TYPE.HEADSPEED:
         this._drawFrequencyGraph(canvasCtx);
         break;
 
@@ -149,6 +151,7 @@ GraphSpectrumPlot._drawFrequencyGraph = function(canvasCtx) {
     const LEFT   = canvasCtx.canvas.left;
     const TOP    = canvasCtx.canvas.top;
 
+    const headspeed = this._fftData.headspeed;
     const PLOTTED_BUFFER_LENGTH = this._fftData.fftLength / this._zoomX;
     const PLOTTED_BLACKBOX_RATE = this._fftData.blackBoxRate / this._zoomX;
 
@@ -169,13 +172,27 @@ GraphSpectrumPlot._drawFrequencyGraph = function(canvasCtx) {
 
     const fftScale = HEIGHT / (this._zoomY * 100);
     for(let i = 0; i < PLOTTED_BUFFER_LENGTH; i += 10) {
-        const barHeight = (this._fftData.fftOutput[i] * fftScale);
+        // Peaks locked to the rotor can be narrower than the 10 values of a bar, use the highest
+        const value = headspeed ? Math.max(...this._fftData.fftOutput.subarray(i, i + 10)) : this._fftData.fftOutput[i];
+        const barHeight = (value * fftScale);
         canvasCtx.fillRect(x, HEIGHT - barHeight, barWidth, barHeight);
         x += barWidth + 1;
     }
 
     this._drawAxisLabel(canvasCtx, this._fftData.fieldName + this._fftData.minMaxAvgText, WIDTH - 4, HEIGHT - 20, 'right');
-    this._drawHorizontalGridLines(canvasCtx, PLOTTED_BLACKBOX_RATE / 2, LEFT, TOP, WIDTH, HEIGHT, MARGIN, 'Hz');
+    if (headspeed) {
+        const maxOrder = PLOTTED_BLACKBOX_RATE / 2 * 60 / headspeed;
+        this._drawHorizontalGridLines(canvasCtx, maxOrder, LEFT, TOP, WIDTH, HEIGHT, MARGIN, 'x', maxOrder / Math.ceil(maxOrder / 12));
+
+        // Main rotor harmonics
+        canvasCtx.setLineDash([4, 3]);
+        for (let h = 1; h <= 5 && h <= maxOrder; h++) {
+            this._drawVerticalMarkerLine(canvasCtx, h, maxOrder, `M${h}`, WIDTH, HEIGHT, 25, "rgba(255,230,0,0.9)", 1);
+        }
+        canvasCtx.setLineDash([]);
+    } else {
+        this._drawHorizontalGridLines(canvasCtx, PLOTTED_BLACKBOX_RATE / 2, LEFT, TOP, WIDTH, HEIGHT, MARGIN, 'Hz');
+    }
 
 };
 
@@ -448,7 +465,7 @@ GraphSpectrumPlot._drawFiltersAndMarkers = function(canvasCtx) {
         console.log('Notch filter fieldName missing');
     }
 
-    if (this._spectrumType === SPECTRUM_TYPE.FREQUENCY) {
+    if (this._spectrumType === SPECTRUM_TYPE.FREQUENCY || this._spectrumType === SPECTRUM_TYPE.HEADSPEED) {
         this._drawInterestFrequency(canvasCtx, this._fftData.maxNoiseIdx, PLOTTED_BLACKBOX_RATE, 'Max noise', WIDTH, HEIGHT, (15 * offset) + MARGIN, "rgba(255,0,0,0.33)", 3);
         offset++;
     }
@@ -468,7 +485,7 @@ GraphSpectrumPlot._drawNotCachedElements = function() {
 
     canvasCtx.translate(LEFT, TOP);
 
-    const offset = 0;
+    const offset = this._fftData.headspeed ? 2 : 0; // below the labels of the main rotor harmonics
     if (this._mousePosition.x > 0 || this._mousePosition.y > 0) {
         const stroke = "rgba(0,255,0,0.50)";
         this._drawMousePosition(canvasCtx, this._mousePosition.x, this._mousePosition.y, WIDTH, HEIGHT, (15 * offset) + MARGIN, stroke, 3);
@@ -502,9 +519,8 @@ GraphSpectrumPlot._drawAxisLabel = function(canvasCtx, axisLabel, X, Y, align, b
     canvasCtx.restore();
 };
 
-GraphSpectrumPlot._drawHorizontalGridLines = function(canvasCtx, maxValue, LEFT, TOP, WIDTH, HEIGHT, MARGIN_UP_LABEL, unitsLabel) {
+GraphSpectrumPlot._drawHorizontalGridLines = function(canvasCtx, maxValue, LEFT, TOP, WIDTH, HEIGHT, MARGIN_UP_LABEL, unitsLabel, TICKS = 5) {
 
-    const TICKS = 5;
     const ticksInterval = maxValue / TICKS;
 
     let currentTick = 0;
@@ -634,13 +650,18 @@ GraphSpectrumPlot._drawGradientBackground = function(canvasCtx, WIDTH, HEIGHT) {
     canvasCtx.fillRect(0, 0, WIDTH, HEIGHT + ((this._isFullScreen) ? MARGIN : 0));
 };
 
+GraphSpectrumPlot._formatFrequency = function(frequency) {
+    const headspeed = this._fftData.headspeed;
+    return headspeed ? `${(frequency * 60 / headspeed).toFixed(2)}x` : `${frequency.toFixed(1)}Hz`;
+};
+
 GraphSpectrumPlot._drawRpmFrequency = function(canvasCtx, frequency, sampleRate, label, WIDTH, HEIGHT, OFFSET, stroke, lineWidth) {
-    const interestLabel = `${frequency.toFixed(1)}Hz${label}`;
+    const interestLabel = `${this._formatFrequency(frequency)}${label}`;
     return this._drawVerticalMarkerLine(canvasCtx, frequency, sampleRate / 2, interestLabel, WIDTH, HEIGHT, OFFSET, stroke, lineWidth);
 };
 
 GraphSpectrumPlot._drawInterestFrequency = function(canvasCtx, frequency, sampleRate, label, WIDTH, HEIGHT, OFFSET, stroke, lineWidth) {
-    const interestLabel = `${label} ${frequency.toFixed(1)}Hz`;
+    const interestLabel = `${label} ${this._formatFrequency(frequency)}`;
     return this._drawVerticalMarkerLine(canvasCtx, frequency, sampleRate / 2, interestLabel, WIDTH, HEIGHT, OFFSET, stroke, lineWidth);
 };
 
@@ -747,7 +768,7 @@ GraphSpectrumPlot._drawNotchFilter = function(canvasCtx, center, cutoff, sampleR
 GraphSpectrumPlot._drawMousePosition = function(canvasCtx, mouseX, mouseY, WIDTH, HEIGHT, OFFSET, stroke, lineWidth) {
 
     // X axis
-    if (this._spectrumType === SPECTRUM_TYPE.FREQUENCY || this._spectrumType === SPECTRUM_TYPE.FREQ_VS_THROTTLE) {
+    if (this._spectrumType === SPECTRUM_TYPE.FREQUENCY || this._spectrumType === SPECTRUM_TYPE.FREQ_VS_THROTTLE || this._spectrumType === SPECTRUM_TYPE.HEADSPEED) {
         // Calculate frequency at mouse
         const sampleRate = this._fftData.blackBoxRate / this._zoomX;
         const marginLeft = this._getActualMarginLeft();
@@ -757,11 +778,13 @@ GraphSpectrumPlot._drawMousePosition = function(canvasCtx, mouseX, mouseY, WIDTH
         for (let h = 1; h <= harmonicOrdinals.length; h++) {
             const harmonicFrequency = mouseFrequency * h;
             if (mouseFrequency >= 0 && harmonicFrequency <= sampleRate) {
+                const headspeedLabel = h > 1 ? ` (${h} × cursor)` : '';
+                const frequencyLabel = ` - ${harmonicOrdinals[h - 1]} harmonic (${Math.round(harmonicFrequency * 60)}rpm)`;
                 this._drawRpmFrequency(
                     canvasCtx, 
                     harmonicFrequency, 
                     sampleRate,
-                    ` - ${harmonicOrdinals[h - 1]} harmonic (${Math.round(harmonicFrequency * 60)}rpm)`,
+                    this._fftData.headspeed ? headspeedLabel : frequencyLabel,
                     // ` - ${h}x (${Math.round(harmonicFrequency * 60)}rpm)`,
                     WIDTH, HEIGHT, OFFSET + (h - 1) * 17, 
                     "rgba(0,255,0,0.66)", 1
