@@ -296,14 +296,11 @@ GraphSpectrumCalc._getFlightSamplesHeadspeed = function() {
     const minHeadspeed = sorted[Math.floor(sorted.length * 0.95)] / 2;
     const flying = sorted.filter(headspeed => headspeed > minHeadspeed);
     const medianHeadspeed = flying[Math.floor(flying.length / 2)];
-    if (!medianHeadspeed) {
-        return flightSamples;
-    }
 
     const stretched = new Float64Array(samples.length);
     let count = 0;
     let time = 0;
-    for (let i = 2; i < frames.length - 1; i++) {
+    for (let i = 2; i < Math.min(frames.length, samples.length) - 1; i++) {
         // Use the logged time, as the real sample rate can be a bit off from the one in the header
         const elapsed = (frames[i][FIELD_TIME_INDEX] - frames[i - 1][FIELD_TIME_INDEX]) * this._blackBoxRate / 1e6;
         const step = elapsed * frames[i][FIELD_HEADSPEED_INDEX] / medianHeadspeed;
@@ -317,6 +314,11 @@ GraphSpectrumCalc._getFlightSamplesHeadspeed = function() {
             }
             time += step;
         }
+    }
+
+    // Without usable headspeed there is nothing to stretch, show the frequency spectrum
+    if (!count) {
+        return flightSamples;
     }
 
     return {
