@@ -116,6 +116,10 @@ var
                 fftData = GraphSpectrumCalc.dataLoadPidErrorVsSetpoint();
                 break;
 
+            case SPECTRUM_TYPE.HEADSPEED:
+                fftData = GraphSpectrumCalc.dataLoadHeadspeed();
+                break;
+
             case SPECTRUM_TYPE.FREQUENCY:
             default:
                 fftData = GraphSpectrumCalc.dataLoadFrequency();
@@ -140,6 +144,10 @@ var
                 dataReload = false;
                 dataLoad();
                 GraphSpectrumPlot.setData(fftData, userSettings.spectrumType);
+
+                // The filters are set in Hz, so they have no fixed place in the headspeed domain
+                GraphSpectrumPlot.setOverdraw(fftData.headspeed ? SPECTRUM_OVERDRAW_TYPE.HIDE_FILTERS : userSettings.overdrawSpectrumType);
+                $("#overdrawSpectrumType").toggle(!fftData.headspeed);
             }
 
             that.draw(); // draw the analyser on the canvas....
@@ -186,6 +194,13 @@ var
 
         // Spectrum type to show
         userSettings.spectrumType = userSettings.spectrumType || SPECTRUM_TYPE.FREQUENCY;
+
+        // The headspeed domain needs a logged headspeed
+        const hasHeadspeed = flightLog.getMainFieldIndexByName('headspeed') !== undefined;
+        $(`option[value=${SPECTRUM_TYPE.HEADSPEED}]`, spectrumTypeElem).toggle(hasHeadspeed);
+        if (!hasHeadspeed && userSettings.spectrumType === SPECTRUM_TYPE.HEADSPEED) {
+            userSettings.spectrumType = SPECTRUM_TYPE.FREQUENCY;
+        }
         spectrumTypeElem.val(userSettings.spectrumType);
 
         spectrumTypeElem.change(function() {

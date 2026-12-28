@@ -53,9 +53,7 @@ GraphSpectrumCalc.setDataBuffer = function(dataBuffer) {
     this._dataBuffer = dataBuffer;
 };
 
-GraphSpectrumCalc.dataLoadFrequency = function() {
-
-    var flightSamples = this._getFlightSamplesFreq();
+GraphSpectrumCalc.dataLoadFrequency = function(flightSamples = this._getFlightSamplesFreq()) {
 
     if(userSettings.analyserHanning) {
         this._hanningWindow(flightSamples.samples, flightSamples.count);
@@ -66,8 +64,13 @@ GraphSpectrumCalc.dataLoadFrequency = function() {
 
     // Normalize the result
     var fftData = this._normalizeFft(fftOutput, flightSamples.samples.length);
+    fftData.headspeed = flightSamples.headspeed;
 
     return fftData;
+};
+
+GraphSpectrumCalc.dataLoadHeadspeed = function() {
+    return this.dataLoadFrequency(this._getFlightSamplesHeadspeed());
 };
 
 GraphSpectrumCalc.dataLoadFrequencyVsThrottle = function() {
@@ -271,6 +274,57 @@ GraphSpectrumCalc._getFlightSamplesFreq = function() {
     return {
         samples : samples,
         count : samplesCount
+    };
+};
+
+/**
+ * The samples of _getFlightSamplesFreq, with the time stretched so that the rotor turns at its
+ * median headspeed all the way. What is locked to the rotor then keeps a constant frequency.
+ */
+GraphSpectrumCalc._getFlightSamplesHeadspeed = function() {
+
+    const flightSamples = this._getFlightSamplesFreq();
+    const samples = flightSamples.samples;
+
+    const FIELD_TIME_INDEX = FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME;
+    const FIELD_HEADSPEED_INDEX = this._flightLog.getMainFieldIndexByName('headspeed');
+
+    const frames = this._getFlightChunks().flatMap(chunk => chunk.frames);
+    const sorted = Float64Array.from(frames, frame => frame[FIELD_HEADSPEED_INDEX] || 0).sort();
+
+    // Leave out the spool up and down, below half of the (nearly) highest headspeed
+    const minHeadspeed = sorted[Math.floor(sorted.length * 0.95)] / 2;
+    const flying = sorted.filter(headspeed => headspeed > minHeadspeed);
+    const medianHeadspeed = flying[Math.floor(flying.length / 2)];
+
+    const stretched = new Float64Array(samples.length);
+    let count = 0;
+    let time = 0;
+    for (let i = 2; i < Math.min(frames.length, samples.length) - 1; i++) {
+        // Use the logged time, as the real sample rate can be a bit off from the one in the header
+        const elapsed = (frames[i][FIELD_TIME_INDEX] - frames[i - 1][FIELD_TIME_INDEX]) * this._blackBoxRate / 1e6;
+        const step = elapsed * frames[i][FIELD_HEADSPEED_INDEX] / medianHeadspeed;
+        // Skip the gaps in the log too
+        if (frames[i][FIELD_HEADSPEED_INDEX] > minHeadspeed && elapsed < 10) {
+            // Cubic (Catmull-Rom) interpolation between the samples i - 1 and i
+            const [p0, p1, p2, p3] = samples.subarray(i - 2, i + 2);
+            for (; count < Math.min(time + step, stretched.length); count++) {
+                const t = (count - time) / step;
+                stretched[count] = p1 + t / 2 * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
+            }
+            time += step;
+        }
+    }
+
+    // Without usable headspeed there is nothing to stretch, show the frequency spectrum
+    if (!count) {
+        return flightSamples;
+    }
+
+    return {
+        samples   : stretched,
+        count     : count,
+        headspeed : medianHeadspeed,
     };
 };
 
