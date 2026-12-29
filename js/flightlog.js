@@ -175,9 +175,10 @@ function FlightLog(logData) {
     };
 
     this.getSmoothedFrameAtTime = function(startTime) {
-        var
-            chunks = this.getSmoothedChunksInTimeRange(startTime, startTime),
-            chunk = chunks[0];
+        // Smoothing can include earlier chunks before the one at the cursor.
+        const index = binarySearchOrPrevious(iframeDirectory.times, startTime);
+        const chunks = this.getSmoothedChunksInTimeRange(startTime, startTime);
+        const chunk = chunks.find(c => c.index === index);
 
         if (chunk) {
             for (var i = 0; i < chunk.frames.length; i++) {
@@ -191,23 +192,28 @@ function FlightLog(logData) {
     };
 
     this.getCurrentFrameAtTime = function(startTime) {
-        var
-            chunks = this.getSmoothedChunksInTimeRange(startTime, startTime),
-            chunk = chunks[0];
-
-        if (chunk) {
-            for (var i = 0; i < chunk.frames.length; i++) {
-                if (chunk.frames[i][FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME] > startTime)
-                    break;
-            }
-
-            return {
-                    previous:(i>=2)?chunk.frames[i - 2]:null,
-                    current:(i>=1)?chunk.frames[i - 1]:null,
-                    next:(i>=0)?chunk.frames[i]:null,
-                    };
-        } else
+        // At a chunk boundary the previous or next frame is in an adjacent chunk.
+        const times = iframeDirectory.times;
+        if (!times.length)
             return false;
+
+        const index = binarySearchOrPrevious(times, startTime);
+        const chunks = this.getSmoothedChunksInTimeRange(
+            times[Math.max(0, index - 1)],
+            times[Math.min(times.length - 1, index + 1)]
+        );
+
+        let previous = null, current = null;
+        for (const chunk of chunks) {
+            for (const frame of chunk.frames) {
+                if (frame[FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME] > startTime)
+                    return {previous, current, next: frame};
+
+                previous = current;
+                current = frame;
+            }
+        }
+        return {previous, current, next: null};
     };
 
     function buildFieldNames() {
@@ -699,34 +705,21 @@ function FlightLog(logData) {
             chunkAlreadyDone, allDone,
             timeFieldIndex = FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME;
 
-        //if (maxSmoothing == 0) // TODO We can't bail early because we do things like add fields to the chunks at the end
-        //    return this.getChunksInTimeRange(startTime, endTime);
+        const times = iframeDirectory.times;
+        if (!times.length)
+            return [];
 
-        var
-            /*
-             * Ensure that the range that the caller asked for can be fully smoothed by expanding the request
-             * for source chunks on either side of the range asked for (to smooth the chunks on the edges, we
-             * need to be able to see their neighbors)
-             */
-            leadingROChunks = 1, trailingROChunks = 1,
+        const first = binarySearchOrPrevious(times, startTime - maxSmoothing);
+        const last = binarySearchOrNext(times, endTime + maxSmoothing);
 
-            startIndex = binarySearchOrPrevious(iframeDirectory.times, startTime - maxSmoothing) - leadingROChunks,
-            endIndex = binarySearchOrNext(iframeDirectory.times, endTime + maxSmoothing) + trailingROChunks;
-
-        /*
-         * If our expanded source chunk range exceeds the actual source chunks available, trim down our leadingROChunks
-         * and trailingROChunks to match (i.e. we are allowed to smooth the first and last chunks of the file despite
-         * there not being a chunk past them to smooth against on one side).
-         */
-        if (startIndex < 0) {
-            leadingROChunks += startIndex;
-            startIndex = 0;
-        }
-
-        if (endIndex > iframeDirectory.offsets.length - 1) {
-            trailingROChunks -= endIndex - (iframeDirectory.offsets.length - 1);
-            endIndex = iframeDirectory.offsets.length - 1;
-        }
+        // Cache only fully smoothed chunks. A window can span several short chunks,
+        // so include enough raw data for the first and last frames of every result.
+        const startIndex = binarySearchOrPrevious(times, times[first] - maxSmoothing);
+        const endIndex = last + 1 < times.length
+            ? binarySearchOrPrevious(times, times[last + 1] + maxSmoothing)
+            : last;
+        const leadingROChunks = first - startIndex;
+        const trailingROChunks = endIndex - last;
 
         sourceChunks = getChunksInIndexRange(startIndex, endIndex);
 
