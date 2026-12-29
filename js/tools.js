@@ -179,7 +179,7 @@ function zoomOut() {
 }
 
 /**
- * Find the index of `item` in `list`, or if `item` is not contained in `list` then return the index
+ * Find the last index of `item` in `list`, or if `item` is not contained in `list` then return the index
  * of the next-smaller element (or 0 if `item` is smaller than all values in `list`).
  **/
 function binarySearchOrPrevious(list, item) {
@@ -192,10 +192,8 @@ function binarySearchOrPrevious(list, item) {
     while (min < max) {
         mid = Math.floor((min + max) / 2);
 
-        if (list[mid] === item)
-            return mid;
-        else if (list[mid] < item) {
-            // This might be the largest element smaller than item, but we have to continue the search right to find out
+        if (list[mid] <= item) {
+            // A later chunk can start at the same time.
             result = mid;
             min = mid + 1;
         } else

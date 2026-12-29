@@ -159,9 +159,8 @@ function FlightLog(logData) {
     };
 
     this.getFrameAtTime = function(startTime) {
-        var
-            chunks = this.getChunksInTimeRange(startTime, startTime),
-            chunk = chunks[0];
+        const index = binarySearchOrPrevious(iframeDirectory.times, startTime);
+        const chunk = getChunksInIndexRange(index, index)[0];
 
         if (chunk) {
             for (var i = 0; i < chunk.frames.length; i++) {
@@ -191,6 +190,16 @@ function FlightLog(logData) {
             return false;
     };
 
+    // The last frame of a preceding chunk may have the same timestamp as
+    // the first frame of the next one. Include it when looking for ties.
+    function chunkBeforeTime(time) {
+        const times = iframeDirectory.times;
+        let index = binarySearchOrPrevious(times, time);
+        while (index > 0 && times[index] === time)
+            index--;
+        return index;
+    }
+
     this.getCurrentFrameAtTime = function(startTime) {
         // At a chunk boundary the previous or next frame is in an adjacent chunk.
         const times = iframeDirectory.times;
@@ -199,17 +208,20 @@ function FlightLog(logData) {
 
         const index = binarySearchOrPrevious(times, startTime);
         const chunks = this.getSmoothedChunksInTimeRange(
-            times[Math.max(0, index - 1)],
+            times[chunkBeforeTime(times[index])],
             times[Math.min(times.length - 1, index + 1)]
         );
 
+        const timeIndex = FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME;
         let previous = null, current = null;
         for (const chunk of chunks) {
             for (const frame of chunk.frames) {
-                if (frame[FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME] > startTime)
+                if (frame[timeIndex] > startTime)
                     return {previous, current, next: frame};
 
-                previous = current;
+                // The viewer seeks by time, so stepping back must move the cursor.
+                if (current && current[timeIndex] < frame[timeIndex])
+                    previous = current;
                 current = frame;
             }
         }
@@ -486,11 +498,17 @@ function FlightLog(logData) {
      * Each chunk is an array of log frames.
      */
     this.getChunksInTimeRange = function(startTime, endTime) {
-        var
-            startIndex = binarySearchOrPrevious(iframeDirectory.times, startTime),
-            endIndex = binarySearchOrPrevious(iframeDirectory.times, endTime);
+        const times = iframeDirectory.times;
+        const startIndex = chunkBeforeTime(startTime);
+        const endIndex = binarySearchOrPrevious(times, endTime);
+        const chunks = getChunksInIndexRange(startIndex, endIndex);
 
-        return getChunksInIndexRange(startIndex, endIndex);
+        if (chunks.length > 1 && times[startIndex + 1] === startTime) {
+            const frames = chunks[0].frames;
+            if (!frames.length || frames[frames.length - 1][FlightLogParser.prototype.FLIGHT_LOG_FIELD_INDEX_TIME] < startTime)
+                chunks.shift();
+        }
+        return chunks;
     };
 
     /*
@@ -709,12 +727,20 @@ function FlightLog(logData) {
         if (!times.length)
             return [];
 
-        const first = binarySearchOrPrevious(times, startTime - maxSmoothing);
-        const last = binarySearchOrNext(times, endTime + maxSmoothing);
+        // Return all chunks starting at either boundary, even when several
+        // chunks have the same timestamp.
+        const from = startTime - maxSmoothing;
+        const to = endTime + maxSmoothing;
+        let first = binarySearchOrPrevious(times, from);
+        let last = binarySearchOrNext(times, to);
+        while (first > 0 && times[first - 1] === from)
+            first--;
+        while (last + 1 < times.length && times[last + 1] === to)
+            last++;
 
-        // Cache only fully smoothed chunks. A window can span several short chunks,
-        // so include enough raw data for the first and last frames of every result.
-        const startIndex = binarySearchOrPrevious(times, times[first] - maxSmoothing);
+        // Cache only fully smoothed chunks. Include the chunk before the
+        // left edge too, since its final frames can lie exactly on it.
+        const startIndex = chunkBeforeTime(times[first] - maxSmoothing);
         const endIndex = last + 1 < times.length
             ? binarySearchOrPrevious(times, times[last + 1] + maxSmoothing)
             : last;
