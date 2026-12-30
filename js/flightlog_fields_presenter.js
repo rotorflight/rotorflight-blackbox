@@ -666,6 +666,17 @@ function FlightLogFieldPresenter() {
             'debug[2]':'Rate',
             'debug[3]':'Mult',
         },
+        'PROFILE_BLEND' : {
+            'debug[all]':'Profile Blend',
+            'debug[0]':'Blend Progress [0-1000]',
+            'debug[1]':'Blend State',
+            'debug[2]':'HS Actual',
+            'debug[3]':'HS Requested',
+            'debug[4]':'Yaw P Gain',
+            'debug[5]':'Yaw F Gain',
+            'debug[6]':'Pitch P Gain',
+            'debug[7]':'Roll P Gain',
+        },
     };
 
     let DEBUG_FRIENDLY_FIELD_NAMES = null;
