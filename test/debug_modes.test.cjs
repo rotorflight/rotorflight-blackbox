@@ -32,11 +32,16 @@ test('debug modes of Rotorflight 4.6 and 4.7 are named', () => {
     assert.equal(rf47[83], 'PROFILE_BLEND');
 });
 
-test('the PROFILE_BLEND debug values have labels', () => {
+test('the debug values of the newer modes have labels', () => {
     const {FlightLogFieldPresenter} = load('4.7.0');
-    const label = (field) => FlightLogFieldPresenter.fieldNameToFriendly(field, 83);
-    assert.equal(label('debug[all]'), 'Profile Blend');
-    assert.equal(label('debug[0]'), 'Blend Progress [0-1000]');
-    assert.equal(label('debug[3]'), 'HS Requested');
-    assert.equal(label('debug[7]'), 'Roll P Gain');
+    const labels = (mode, count) => ['all', ...Array(count).keys()]
+        .map((i) => FlightLogFieldPresenter.fieldNameToFriendly(`debug[${i}]`, mode));
+
+    assert.deepEqual(labels(81, 4), ['Gyro Calibration', 'Gyro Raw', 'Gyro Filtered [x10]',
+        'Offset [x10]', 'Peak Noise [x10]']);
+    assert.deepEqual(labels(82, 8), ['FBUS', 'Poll Interval 0x1B [us]', 'Poll Interval 0x0D [us]',
+        'Last Poll Frame ID 0x1B', 'Last Poll Frame ID 0x0D', 'MSP Request Chunks',
+        'MSP Reply Chunks', 'Frame Errors', 'Response Delay [us]']);
+    assert.deepEqual(labels(83, 8), ['Profile Blend', 'Blend Progress [0-1000]', 'Blend State',
+        'HS Actual', 'HS Requested', 'Yaw P Gain', 'Yaw F Gain', 'Pitch P Gain', 'Roll P Gain']);
 });
