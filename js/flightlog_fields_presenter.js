@@ -666,6 +666,35 @@ function FlightLogFieldPresenter() {
             'debug[2]':'Rate',
             'debug[3]':'Mult',
         },
+        'GYRO_CALIBRATION' : {
+            'debug[all]':'Gyro Calibration',
+            'debug[0]':'Gyro Raw',
+            'debug[1]':'Gyro Filtered [x10]',
+            'debug[2]':'Offset [x10]',
+            'debug[3]':'Peak Noise [x10]',
+        },
+        'FBUS' : {
+            'debug[all]':'FBUS',
+            'debug[0]':'Poll Interval 0x1B [us]',
+            'debug[1]':'Poll Interval 0x0D [us]',
+            'debug[2]':'Last Poll Frame ID 0x1B',
+            'debug[3]':'Last Poll Frame ID 0x0D',
+            'debug[4]':'MSP Request Chunks',
+            'debug[5]':'MSP Reply Chunks',
+            'debug[6]':'Frame Errors',
+            'debug[7]':'Response Delay [us]',
+        },
+        'PROFILE_BLEND' : {
+            'debug[all]':'Profile Blend',
+            'debug[0]':'Blend Progress [0-1000]',
+            'debug[1]':'Blend State',
+            'debug[2]':'HS Actual',
+            'debug[3]':'HS Requested',
+            'debug[4]':'Yaw P Gain',
+            'debug[5]':'Yaw F Gain',
+            'debug[6]':'Pitch P Gain',
+            'debug[7]':'Roll P Gain',
+        },
     };
 
     let DEBUG_FRIENDLY_FIELD_NAMES = null;

@@ -762,10 +762,13 @@ var
         "HS_BLEED",
         "GOV_MOTOR",
         "POLAR_RATE",
-        "USER1",
-        "USER2",
-        "USER3",
-        "USER4",
+        "GYRO_CALIBRATION",
+    ]),
+
+    DEBUG_MODE_RF_4_7 = makeReadOnly([
+        ...DEBUG_MODE_RF_4_6,
+        "FBUS",
+        "PROFILE_BLEND",
     ]),
 
     SUPER_EXPO_YAW = makeReadOnly([
@@ -985,7 +988,10 @@ function adjustFieldDefsList(firmwareType, firmwareVersion) {
         FLIGHT_LOG_FEATURES = makeReadOnly(FLIGHT_LOG_FEATURES);
 
         // Debug names
-        if (semver.gte(firmwareVersion, '4.6.0')) {
+        if (semver.gte(firmwareVersion, '4.7.0')) {
+            DEBUG_MODE = DEBUG_MODE_RF_4_7.slice();
+        }
+        else if (semver.gte(firmwareVersion, '4.6.0')) {
             DEBUG_MODE = DEBUG_MODE_RF_4_6.slice();
         }
         else if (semver.gte(firmwareVersion, '4.3.0')) {
